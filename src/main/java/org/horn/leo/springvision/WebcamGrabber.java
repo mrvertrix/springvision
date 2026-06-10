@@ -1,68 +1,78 @@
 package org.horn.leo.springvision;
 
-
-import org.bytedeco.javacv.Frame;
-import org.bytedeco.opencv.opencv_core.Mat;
-import org.springframework.stereotype.Component;
-
-import java.awt.*;
-
 import org.bytedeco.javacv.*;
+import org.bytedeco.opencv.opencv_core.Mat;
+import org.bytedeco.opencv.opencv_core.Point;
+import org.bytedeco.opencv.opencv_core.Scalar;
 
 import static org.bytedeco.opencv.global.opencv_imgproc.*;
-import static org.bytedeco.opencv.global.opencv_imgcodecs.imwrite;
-import static org.bytedeco.opencv.global.opencv_imgproc.COLOR_YUV2BGR_YUYV;
 
-@Component
-public class WebcamGrabber
-{
+public final class WebcamGrabber {
+
+    private static final String DEVICE = "HD Pro Webcam C920:none";
+    private static final int WIDTH = 1920;
+    private static final int HEIGHT = 1080;
+    private static final int FPS = 30;
+
     public static void main(String[] args) throws Exception {
-        // macOS camera device (default webcam)
-        FFmpegFrameGrabber grabber =
-                new FFmpegFrameGrabber("default:none");
 
-        grabber.setFormat("avfoundation");
-        grabber.setFrameRate(30);
-        grabber.setPixelFormat(1);
-        grabber.setImageWidth(1280);
-        grabber.setImageHeight(720);
+        FFmpegFrameGrabber grabber = createGrabber();
+        CanvasFrame window = new CanvasFrame("Live");
 
-
-        grabber.start();
-        // grab a frame (you may need a few warm-up frames on macOS)
-        Frame frame = null;
-
-        for (int i = 0; i < 5; i++) {
-            frame = grabber.grab();
-            if (frame != null && frame.image != null) {
-                break;
-            }
-        }
-
-        if (frame == null || frame.image == null) {
-            throw new RuntimeException("No valid frame captured");
-        }
-
-        // Convert via OpenCV Mat (IMPORTANT FIX)
         OpenCVFrameConverter.ToMat converter =
                 new OpenCVFrameConverter.ToMat();
 
-        Mat mat = converter.convert(frame);
+        try {
 
-        if (mat == null) {
-            throw new RuntimeException("Mat conversion failed");
+            grabber.start();
+
+            while (window.isVisible()) {
+
+                Frame frame = grabber.grab();
+
+                if (frame == null || frame.image == null) {
+                    continue;
+                }
+
+                Frame processed =
+                        processFrame(frame, converter);
+
+                window.showImage(processed);
+            }
+
+        } finally {
+
+            window.dispose();
+
+            try {
+                grabber.stop();
+            } finally {
+                grabber.release();
+            }
         }
-        // 🔥 CRITICAL FIX: convert YUV → BGR
-        Mat bgr = new Mat();
-        cvtColor(mat, bgr, COLOR_YUV2BGR_YUYV);
-
-        // Save image using OpenCV (more reliable than ImageIO here)
-        imwrite("capture.jpg", bgr);
-
-        System.out.println("Saved capture.jpg");
-
-        grabber.stop();
-        grabber.release();
     }
 
+    private static FFmpegFrameGrabber createGrabber() {
+
+        FFmpegFrameGrabber grabber =
+                new FFmpegFrameGrabber(DEVICE);
+
+        grabber.setFormat("avfoundation");
+        grabber.setFrameRate(FPS);
+        grabber.setImageWidth(WIDTH);
+        grabber.setImageHeight(HEIGHT);
+
+        return grabber;
+    }
+
+    private static Frame processFrame(
+            Frame frame,
+            OpenCVFrameConverter.ToMat converter) {
+
+        Mat mat = converter.convert(frame);
+
+      
+
+        return converter.convert(mat);
+    }
 }
